@@ -1,0 +1,17 @@
+timestamp,board,time,agent,opponent,agent_first,agent_score,opponent_score,agent_result,agent_taboo,opponent_taboo,end_reason,duration_s,opening,opening_seed
+2026-12-15T18:02:59,empty-2x2,0.5,player_a2,player_a1,1,5,13,0,2,2,normal,10.5,0,
+2026-12-15T18:03:09,empty-2x2,0.5,player_a2,player_a1,0,12,6,1,1,1,normal,9.5,0,
+2026-12-15T18:03:12,board-2x2,0.5,player_a2,player_a1,1,13,7,1,0,0,normal,3.7,0,
+2026-12-15T18:03:16,board-2x2,0.5,player_a2,player_a1,0,7,13,0,0,0,normal,3.7,0,
+2026-12-15T18:03:38,empty-2x3,0.5,player_a2,player_a1,1,20,8,1,2,3,normal,21.8,0,
+2026-12-15T18:04:01,empty-2x3,0.5,player_a2,player_a1,0,7,19,0,1,6,normal,22.7,0,
+2026-12-15T18:04:13,board-2x3,0.5,player_a2,player_a1,1,7,21,0,1,1,normal,11.7,0,
+2026-12-15T18:04:24,board-2x3,0.5,player_a2,player_a1,0,21,7,1,1,1,normal,11.7,0,
+2026-12-15T18:05:51,empty-3x4,0.5,player_a2,player_a1,1,39,15,1,1,16,normal,86.7,0,
+2026-12-15T18:07:19,empty-3x4,0.5,player_a2,player_a1,0,13,46,0,0,19,normal,88.1,0,
+2026-12-15T18:08:38,empty-3x3,1.0,player_a2,greedy_player,1,31,4,1,0,0,normal,79.2,4,300000
+2026-12-15T18:09:58,empty-3x3,1.0,player_a2,greedy_player,0,27,8,1,0,0,normal,79.3,4,300000
+2026-12-15T18:11:19,empty-3x3,1.0,player_a2,greedy_player,1,32,7,1,2,0,normal,81.5,4,300001
+2026-12-15T18:12:38,empty-3x3,1.0,player_a2,greedy_player,0,37,2,1,0,0,normal,79.3,4,300001
+2026-12-15T18:13:58,empty-3x3,1.0,player_a2,greedy_player,1,40,2,1,0,0,normal,79.3,4,300002
+2026-12-15T18:15:17,empty-3x3,1.0,player_a2,greedy_player,0,37,2,1,0,0,normal,79.3,4,300002

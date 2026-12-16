@@ -1,0 +1,13 @@
+timestamp,board,time,agent,opponent,agent_first,agent_score,opponent_score,agent_result,agent_taboo,opponent_taboo,end_reason,duration_s,opening,opening_seed
+2026-12-16T02:13:13,empty-3x3,3.0,player_a2,player_a1,1,14,27,0,2,9,normal,266.8,4,2000000
+2026-12-16T02:17:52,empty-3x3,3.0,player_a2,player_a1,0,27,16,1,5,10,normal,278.7,4,2000000
+2026-12-16T02:22:18,empty-3x3,3.0,player_a2,player_a1,1,12,31,0,1,10,normal,266.7,4,2000001
+2026-12-16T02:26:51,empty-3x3,3.0,player_a2,player_a1,0,24,13,1,0,13,normal,272.7,4,2000001
+2026-12-16T02:31:18,empty-3x3,3.0,player_a2,player_a1,1,23,13,1,1,10,normal,266.5,4,2000002
+2026-12-16T02:35:38,empty-3x3,3.0,player_a2,player_a1,0,32,9,1,2,7,normal,260.3,4,2000002
+2026-12-16T02:40:04,empty-3x3,3.0,player_a2,player_a1,1,28,12,1,1,7,normal,257.4,4,2200000
+2026-12-16T02:44:33,empty-3x3,3.0,player_a2,player_a1,0,25,12,1,2,10,normal,269.5,4,2200000
+2026-12-16T02:48:48,empty-3x3,3.0,player_a2,player_a1,1,31,12,1,0,7,normal,254.4,4,2200001
+2026-12-16T02:53:08,empty-3x3,3.0,player_a2,player_a1,0,31,11,1,0,9,normal,260.4,4,2200001
+2026-12-16T02:57:31,empty-3x3,3.0,player_a2,player_a1,1,22,15,1,2,8,normal,263.4,4,2200002
+2026-12-16T03:01:43,empty-3x3,3.0,player_a2,player_a1,0,14,22,0,2,4,normal,251.4,4,2200002
