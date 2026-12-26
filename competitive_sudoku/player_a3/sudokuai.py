@@ -27,10 +27,12 @@ class PassMove(Move):
 
 class SudokuAI(competitive_sudoku.sudokuai.SudokuAI):
     """
-    A3 (experimental, NOT submitted): the A2 agent plus
+    A3 (experimental): the A2 agent plus
       - TERRITORY (on): evaluation terms based on which empty cells each
-        player can still reach in the rows play mode (secured regions, spare
-        moves, territory-aware quiet moves);
+        player can still reach in the rows play mode (secured regions,
+        territory-aware quiet moves), and (v2, VORONOI) a territory race:
+        contested cells count for the player who reaches them first, cells
+        only one player can reach count extra; passes only in the endgame;
       - PASS_FIX (off): the opponent may answer a pass with a pass in the
         search (A2 assumes it cannot);
       - ROOT_PASS_EXACT_ONLY (off): play a pass only when the search was exact.
@@ -60,6 +62,7 @@ class SudokuAI(competitive_sudoku.sudokuai.SudokuAI):
         # Work on our own copy: the search mutates the state (play / undo)
         state = copy.deepcopy(game_state)
         me = state.current_player
+        self._me = me
 
         moves = self.legal_moves(state, at_root=True)
         if not moves:
@@ -72,6 +75,7 @@ class SudokuAI(competitive_sudoku.sudokuai.SudokuAI):
         # Transposition table for this turn: key -> (depth, flag, value
         # relative to the current score difference, exact subtree, best move)
         self.tt = {}
+        self.history = {}
         depth = 1
         while True:
             self._exact = True  # stays True if every line reached the end of the game
@@ -173,6 +177,12 @@ class SudokuAI(competitive_sudoku.sudokuai.SudokuAI):
             return value
 
         moves = self.order_moves(state.board, moves)
+        if self.HISTORY:
+            # history heuristic: moves (cells) that caused cut-offs elsewhere
+            # in the tree first, after the scoring moves (stable sort)
+            hist = self.history
+            moves.sort(key=lambda mv: -hist.get(mv.square, 0) if not getattr(mv, 'is_pass', False) else 1)
+            self.order_moves(state.board, moves)
         if tt_move is not None:  # best move from an earlier search of this position first
             moves.sort(key=lambda mv: not (mv.square == tt_move.square and mv.value == tt_move.value
                                            and getattr(mv, 'is_pass', False) == getattr(tt_move, 'is_pass', False)))
@@ -192,6 +202,8 @@ class SudokuAI(competitive_sudoku.sudokuai.SudokuAI):
                     value, best_child = child, move
                 alpha = max(alpha, value)
                 if alpha >= beta:
+                    if self.HISTORY and not getattr(move, 'is_pass', False):
+                        self.history[move.square] = self.history.get(move.square, 0) + depth * depth
                     break  # beta cut-off
         else:  # minimizing
             value = math.inf
@@ -204,6 +216,8 @@ class SudokuAI(competitive_sudoku.sudokuai.SudokuAI):
                     value, best_child = child, move
                 beta = min(beta, value)
                 if alpha >= beta:
+                    if self.HISTORY and not getattr(move, 'is_pass', False):
+                        self.history[move.square] = self.history.get(move.square, 0) + depth * depth
                     break  # alpha cut-off
 
         subtree_exact = self._exact
@@ -298,10 +312,20 @@ class SudokuAI(competitive_sudoku.sudokuai.SudokuAI):
     # ------------------------------------------------------------------
     # Endgame: at most this fraction of the board is still empty. Only there
     # deliberate passes are part of the search (for both players).
-    PASS_MAX_EMPTY_FRACTION = 1.0
+    PASS_MAX_EMPTY_FRACTION = 0.25  # passes only in the endgame (A2/A3 v1: 1.0 = always);
+    # a pass in the middle game gives the opponent a free move to build its wall
+    OPP_PASS_MAX_EMPTY_FRACTION = 0.25  # the same for the opponent's passes in the search
     # True: when safe moves exist, search only safe (+ scoring) moves.
     # False: search all moves except those proven doomed.
     FOCUS_SAFE = False
+    # True: inside the search one move per cell (the value does not change the
+    # score); at the root all values are still considered.
+    CELL_MOVES = True
+    # True: history heuristic for move ordering (cells that caused cut-offs)
+    HISTORY = True
+    # True: passes are also allowed before the endgame once the territories
+    # are separated (the teachers' AI waits with passes there; challenge game 2)
+    SEPARATED_PASS = True
     # Weights of the A2 evaluation terms (0 = term switched off)
     W_QUIET = 0.5
     W_ZUGZWANG = 1.0
@@ -315,7 +339,12 @@ class SudokuAI(competitive_sudoku.sudokuai.SudokuAI):
     ROOT_PASS_EXACT_ONLY = False  # True: play a pass only if the search was exact
     TERRITORY = True     # territory terms in the evaluation
     W_SECURE = 1.0       # per region whose empty cells only one player can reach
-    W_SPARE = 0.5        # bounded: difference in exclusively reachable cells
+    W_SPARE = 0.0        # bounded difference in exclusive cells (A3 v1: 0.5; replaced by W_EXCLUSIVE)
+    # Territory race (added after the challenge log: we were walled off in all
+    # 6 games and the teachers' AI filled its closed area alone at the end).
+    VORONOI = True
+    W_VORONOI = 0.6      # per contested cell that I reach first (ties: side to move)
+    W_EXCLUSIVE = 1.4    # per cell that only I can still reach (not bounded)
 
     _geometry_cache = {}
 
@@ -452,13 +481,39 @@ class SudokuAI(competitive_sudoku.sudokuai.SudokuAI):
         # Only in the endgame, where the parity of the remaining moves decides
         # who completes the last regions; earlier a pass just gives away turns.
         empties = sum(1 for v in state.board.squares if v == SudokuBoard.empty)
-        endgame = empties <= self.PASS_MAX_EMPTY_FRACTION * N * N
+        # Our own passes only in the endgame; the opponent's passes may be
+        # modelled earlier (OPP_PASS_MAX_EMPTY_FRACTION), because the real
+        # opponent may pass whenever it likes.
+        fraction = self.PASS_MAX_EMPTY_FRACTION
+        if state.current_player != getattr(self, '_me', state.current_player):
+            fraction = max(fraction, self.OPP_PASS_MAX_EMPTY_FRACTION)
+        endgame = empties <= fraction * N * N
+        if not endgame and self.SEPARATED_PASS and doomed and allow_pass \
+                and state.allowed_squares1 is not None and self.separated(state):
+            # The territories are separated: nobody can reach a cell the other
+            # can reach, so there is no race left and a pass gives nothing
+            # away. Rows, columns and blocks that cross the border are
+            # completed by whoever fills last, so this is a waiting game:
+            # passes are allowed (for both players) from here on.
+            endgame = True
         passes = [PassMove(doomed[0].square, doomed[0].value)] if doomed and endgame and allow_pass else []
         if not moves:
             # only doomed moves left: playing one is a (forced) pass
             return [PassMove(doomed[0].square, doomed[0].value)] if doomed else []
 
         safe = [mv for mv in moves if forced.get(mv.square[0] * N + mv.square[1]) == mv.value]
+        if self.CELL_MOVES and not at_root:
+            # Inside the search only WHICH cell is filled matters for the score
+            # (points come from completing regions, not from the value), so
+            # keep one value per cell: the forced (safe) one if known. This cuts
+            # the branching factor by the number of candidate values per cell,
+            # so the exact endgame search starts several moves earlier.
+            seen, per_cell = set(), []
+            for mv in safe + moves:
+                if mv.square not in seen:
+                    seen.add(mv.square)
+                    per_cell.append(mv)
+            return per_cell + passes
         if not safe:
             return moves + passes
         if not self.FOCUS_SAFE:
@@ -562,9 +617,21 @@ class SudokuAI(competitive_sudoku.sudokuai.SudokuAI):
             # is connected (8-neighbourhood, through empty cells) to a cell it
             # may play now. This is an upper bound: the opponent may block.
             units, empties_of_unit, unit_of_cell = self.unit_data(state)
-            reach = {to_move: self.reachable(state, squares_to_move),
-                     3 - to_move: self.reachable(state, squares_other)}
+            dist = {to_move: self.distances(state, squares_to_move),
+                    3 - to_move: self.distances(state, squares_other)}
+            reach = {p: set(dist[p]) for p in (1, 2)}
             only = {p: reach[p] - reach[3 - p] for p in (1, 2)}
+            if self.VORONOI:
+                # Territory race (as in Tron bots): every contested cell counts
+                # for the player who can reach it in fewer moves; cells that
+                # only one player can reach count fully. Being walled off
+                # means the opponent makes all the last moves (+3/+7).
+                vor = {1: 0, 2: 0}
+                d_to, d_ot = dist[to_move], dist[3 - to_move]
+                for k in reach[1] & reach[2]:
+                    vor[to_move if d_to[k] <= d_ot[k] else 3 - to_move] += 1
+                value += self.W_VORONOI * (vor[me] - vor[opp])
+                value += self.W_EXCLUSIVE * (len(only[me]) - len(only[opp]))
             # Secured regions: all empty cells only reachable by one player, so
             # that player will complete it (worth at least 1 point). Taking such
             # a point early gains nothing and spends a spare move.
@@ -614,6 +681,38 @@ class SudokuAI(competitive_sudoku.sudokuai.SudokuAI):
                             for k in range(N * N)]
             cls._geometry_cache[key] = unit_of_cell
         return units, empties_of_unit, unit_of_cell
+
+    def separated(self, state: GameState) -> bool:
+        """True if no empty cell can be reached by both players."""
+        r1 = self.reachable(state, self.allowed_empty(state, 1))
+        r2 = self.reachable(state, self.allowed_empty(state, 2))
+        return not (r1 & r2)
+
+    @classmethod
+    def distances(cls, state: GameState, squares) -> dict:
+        """Number of moves needed to reach every reachable empty cell
+        (0 = may be played now): breadth-first search through empty cells,
+        8-neighbourhood. The keys are the reachable cells."""
+        board = state.board
+        N = board.N
+        neighbours = cls._neighbour_cache.get(N)
+        if neighbours is None:
+            cls.fast_player_squares(state, 1)  # builds the cache
+            neighbours = cls._neighbour_cache[N]
+        sq, empty = board.squares, SudokuBoard.empty
+        dist = {i * N + j: 0 for (i, j) in squares}
+        frontier = list(dist)
+        d = 0
+        while frontier:
+            d += 1
+            nxt = []
+            for k in frontier:
+                for nb in neighbours[k]:
+                    if nb not in dist and sq[nb] == empty:
+                        dist[nb] = d
+                        nxt.append(nb)
+            frontier = nxt
+        return dist
 
     @classmethod
     def reachable(cls, state: GameState, squares) -> set:
